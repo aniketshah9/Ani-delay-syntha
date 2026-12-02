@@ -253,16 +253,26 @@ rb.addEventListener('keydown',e=>{if(!ac||ac.state!=='running')return;
 
 /* aux */
 const stopAux=()=>{if(auxSrc){try{auxSrc.stop&&auxSrc.stop()}catch(e){}try{auxSrc.disconnect()}catch(e){}auxSrc=null}
- if(micStream){micStream.getTracks().forEach(t=>t.stop());micStream=null}
+ if(micStream){micStream.getTracks().forEach(t=>t.stop());micStream=null;try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}}
  $('mic').classList.remove('on');$('play').textContent='Play';apply('aux')};
 $('mic').addEventListener('click',async()=>{
  if(!ac||ac.state!=='running'){msg('Press Power first.');return}
  if(micStream){stopAux();msg('Mic off.');return}
  stopAux();
- try{micStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+ if(window.top!==window.self){msg('The mic is blocked inside Claude. Open aniketshah9.github.io/ani-delay-syntha in Safari, or use Load sound.');return}
+ if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){msg('This browser has no mic access here. Open the app in Safari from its https address.');return}
+ try{if(navigator.audioSession)navigator.audioSession.type='play-and-record'}catch(e){}
+ try{
+  try{micStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}})}
+  catch(e){if(e.name==='NotAllowedError'||e.name==='SecurityError')throw e;micStream=await navigator.mediaDevices.getUserMedia({audio:true})}
+  if(ac.state!=='running')await ac.resume();
   auxSrc=ac.createMediaStreamSource(micStream);auxSrc.connect(N.auxIn);$('mic').classList.add('on');apply('aux');
   msg('Mic on. Use headphones to avoid feedback.')}
- catch(e){micStream=null;msg('Microphone is blocked here. Open the app from its own web address, or use Load sound.')}
+ catch(e){micStream=null;try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(x){}
+  msg(e.name==='NotAllowedError'?'Mic permission denied. In Safari tap aA → Website Settings → Microphone → Allow, then reload.'
+   :e.name==='NotFoundError'?'No microphone found on this device.'
+   :e.name==='NotReadableError'?'The mic is busy in another app (e.g. a call or recorder). Close it and try again.'
+   :'Mic error: '+e.name+'. Try reloading the page.')}
 });
 $('file').addEventListener('change',async e=>{
  const f=e.target.files[0];if(!f)return;
